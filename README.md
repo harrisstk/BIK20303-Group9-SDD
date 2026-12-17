@@ -4,4 +4,4 @@ Software Design Documentation Repository
 
 ## Project Status
 
-Project documentation is in progress.
+Appointment and Queue Management PDL completed.
