@@ -8,6 +8,7 @@
 
 ### 9.1 Process Design Language (PDL)
 
+ekhsan-pdl
 #### Module: Follow-Up and Appointment Management (PDL)
 
 **Prepared by:** Nur Hafdzan Ekhsan (CI250038)
@@ -60,6 +61,43 @@ PROCEDURE reschedule(appointmentId, newSlotId)
     END IF
 
     IF slot(newSlotId) is already booked or disabled THEN
+
+#### Module: Appointment and Queue Management (PDL)
+
+**Prepared by:** Muhammad Akmal Harris (CI250071)
+
+##### 5.1 Appointment Booking
+
+```text
+PROCEDURE selectSlot(slotId)
+    IF slot(slotId) is already booked or disabled THEN
+        DISPLAY "Time slot unavailable. Please choose another time."
+        RETURN
+    END IF
+
+    MARK slot as selected
+END PROCEDURE
+
+PROCEDURE book(studentId, doctorId, slotId, symptoms)
+    INPUT: studentId, doctorId, slotId, symptoms
+    OUTPUT: Booking confirmation OR ErrorMessage
+
+    IF symptoms is empty THEN
+        DISPLAY "Please select at least one symptom"
+        RETURN
+    END IF
+
+    triageLevel = assignTriageLevel(symptoms)
+
+    IF slot(slotId) is already booked or disabled THEN
+        DISPLAY "Time slot unavailable. Please choose another time."
+        RETURN
+    END IF
+
+    SAVE appointment with status = "Booked" and triageLevel
+
+    IF the save is rejected because slotId is already used THEN
+main
         DISPLAY "Time slot unavailable. Please choose another time."
         RETURN
     END IF
