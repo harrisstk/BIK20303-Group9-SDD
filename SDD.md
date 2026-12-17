@@ -8,6 +8,60 @@
 
 ### 9.1 Process Design Language (PDL)
 
+ekhsan-pdl
+#### Module: Follow-Up and Appointment Management (PDL)
+
+**Prepared by:** Nur Hafdzan Ekhsan (CI250038)
+
+##### 5.8 Follow-Up Submission
+
+```text
+PROCEDURE submit(followUpId, rating, symptoms, medicationTaken)
+    INPUT: followUpId, rating, symptoms, medicationTaken
+    OUTPUT: Submission confirmation OR ErrorMessage
+
+    IF rating is empty THEN
+        DISPLAY "Please select a recovery rating"
+        RETURN
+    END IF
+
+    threshold = GET flag_rating_threshold FROM system parameters
+
+    flagged = (rating <= threshold) OR (symptoms are serious)
+        OR (medicationTaken = FALSE)
+
+    SAVE follow-up response with isFlagged = flagged
+
+    IF flagged = TRUE THEN
+        CREATE callback request with status = "Pending"
+        SEND callback notification to clinic staff
+    END IF
+
+    DISPLAY "Follow-up submitted. Thank you! Your clinic will review your response."
+END PROCEDURE
+```
+
+##### 5.9 Appointment Rescheduling
+
+```text
+PROCEDURE reschedule(appointmentId, newSlotId)
+    INPUT: appointmentId, newSlotId
+    OUTPUT: Rescheduling confirmation OR ErrorMessage
+
+    appointment = FIND appointment WHERE appointmentId
+
+    IF appointment does not exist THEN
+        DISPLAY "Appointment not found"
+        RETURN
+    END IF
+
+    IF appointment.queueStatus is not "Booked" THEN
+        DISPLAY "Only a booked appointment can be rescheduled"
+        RETURN
+    END IF
+
+    IF slot(newSlotId) is already booked or disabled THEN
+
 #### Module: Appointment and Queue Management (PDL)
 
 **Prepared by:** Muhammad Akmal Harris (CI250071)
@@ -43,50 +97,30 @@ PROCEDURE book(studentId, doctorId, slotId, symptoms)
     SAVE appointment with status = "Booked" and triageLevel
 
     IF the save is rejected because slotId is already used THEN
+main
         DISPLAY "Time slot unavailable. Please choose another time."
         RETURN
     END IF
 
-    SET slot.isAvailable = FALSE
-    DISPLAY confirmation with doctor, date, time and triageLevel
+    // In one database transaction
+    oldSlot = appointment.slot
+    SET newSlot.isAvailable = FALSE
+    SET appointment.slotId = newSlotId
+    SET appointment.doctorId = newSlot.doctorId
+    SET appointment.updatedAt = currentTime
+    SAVE appointment
+    SET oldSlot.isAvailable = TRUE
+
+    DISPLAY "Appointment rescheduled to " + new date and time
 END PROCEDURE
 ```
 
-##### 5.2 Triage Level Assignment
+##### 5.10 Appointment Cancellation
 
 ```text
-PROCEDURE assignTriageLevel(symptoms)
-    INPUT: symptoms
-    OUTPUT: triageLevel
-
-    score = 0
-
-    FOR EACH symptom IN symptoms
-        IF symptom is "Fever" or "Other" THEN
-            score = score + 2
-        ELSE
-            score = score + 1
-        END IF
-    END FOR
-
-    IF score >= 3 THEN
-        triageLevel = "High"
-    ELSE IF score = 2 THEN
-        triageLevel = "Medium"
-    ELSE
-        triageLevel = "Low"
-    END IF
-
-    RETURN triageLevel
-END PROCEDURE
-```
-
-##### 5.3 Appointment Queue Status Update
-
-```text
-PROCEDURE updateStatus(appointmentId, newStatus)
-    INPUT: appointmentId, newStatus
-    OUTPUT: Updated queue status OR ErrorMessage
+PROCEDURE cancel(appointmentId)
+    INPUT: appointmentId
+    OUTPUT: Cancellation confirmation OR ErrorMessage
 
     appointment = FIND appointment WHERE appointmentId
 
@@ -95,28 +129,54 @@ PROCEDURE updateStatus(appointmentId, newStatus)
         RETURN
     END IF
 
-    currentStatus = appointment.queueStatus
-
-    IF currentStatus is "Completed" or "Cancelled" THEN
-        DISPLAY "Invalid status change"
+    IF appointment.queueStatus is not "Booked" THEN
+        DISPLAY "Only a booked appointment can be cancelled"
         RETURN
     END IF
 
-    // Order: Booked -> Waiting -> In Consultation -> Completed
+    SET appointment.slot.isAvailable = TRUE
+    SET appointment.slotId = NULL
+    SET appointment.queueStatus = "Cancelled"
+    SET appointment.updatedAt = currentTime
+    SAVE appointment
 
-    IF newStatus is the next status after currentStatus THEN
-        SET appointment.queueStatus = newStatus
-        SET appointment.updatedAt = currentTime
-        SAVE appointment
-
-        DISPLAY "Queue status updated: " + student name
-                + " is now " + newStatus
-    ELSE
-        DISPLAY "Invalid status change: " + student name
-                + " must be marked " + next status + " first"
-    END IF
+    DISPLAY "Appointment cancelled"
 END PROCEDURE
 ```
+
+##### 5.11 Callback Request Status Update
+
+```text
+PROCEDURE updateStatus(callbackId, staffId, newStatus)
+    INPUT: callbackId, staffId, newStatus
+    OUTPUT: Callback status confirmation OR ErrorMessage
+
+    callback = FIND callback request WHERE callbackId
+
+    IF callback does not exist THEN
+        DISPLAY "Callback request not found"
+        RETURN
+    END IF
+
+    IF callback.status is "Done" THEN
+        DISPLAY "Callback already completed"
+        RETURN
+    END IF
+
+    SET callback.handledBy = staffId
+    SET callback.status = newStatus
+
+    IF newStatus is "Done" THEN
+        SET callback.completedAt = currentTime
+    END IF
+
+    SAVE callback
+    
+
+    DISPLAY "Callback updated"
+END PROCEDURE
+```
+
 
 
 ### 9.2 Design Document Structure
