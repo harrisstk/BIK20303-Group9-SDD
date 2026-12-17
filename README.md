@@ -5,5 +5,3 @@ Software Design Documentation Repository
 ## Project Status
 
 Appointment and Queue Management PDL completed.
-
-The Status of the project is completed
