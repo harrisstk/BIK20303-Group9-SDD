@@ -4,123 +4,139 @@
 ## Chapter 9: Software Design Documentation
 ### 9.1 Process Design Language (PDL)
 
+#### Module: Follow-Up and Appointment Management (PDL)
 
-### 5.4 Prescription Check Allergy and Validate
+**Prepared by:** Nur Hafdzan Ekhsan (CI250038)
 
-```
-PROCEDURE validate(prescription)
-  		valid = TRUE
-  		FOR EACH item IN prescription.items
-			IF item.medicine, item.dosage or item.instructions is empty
-   			OR item.quantity <= 0 OR prescription.date is empty THEN
-  				HIGHLIGHT the invalid field and DISPLAY "<field> is required"
-  				valid = FALSE
-			END IF
-			allergen = checkAllergy(prescription.studentId, item.medicineId)
-			IF allergen exists THEN
-  				HIGHLIGHT item.medicine
-  				DISPLAY "Allergy warning: the patient is allergic to " + allergen
-          				+ ". " + item.medicine + " is not safe to prescribe."
-  				valid = FALSE
-			END IF
- 		 END FOR
-  		IF valid = TRUE THEN
-			SAVE prescription with status = "Pending"
-			SEND prescription to the dispensary
-			DISPLAY "Prescription sent to the pharmacist"
-  		END IF
-  		RETURN valid
-END PROCEDURE
-```
+##### 5.8 Follow-Up Submission
 
-### 5.5 Pharmacist Dispense
+```text
+PROCEDURE submit(followUpId, rating, symptoms, medicationTaken)
+    INPUT: followUpId, rating, symptoms, medicationTaken
+    OUTPUT: Submission confirmation OR ErrorMessage
 
-```
-PROCEDURE dispense(prescriptionId, pharmacistId)
-  prescription = FIND prescription WHERE prescriptionId
-  IF prescription.status is not "Pending" THEN
-    DISPLAY "Prescription already dispensed"
-    RETURN
-  END IF
-  FOR EACH item IN prescription.items
-    medicine = FIND medicine WHERE medicineId = item.medicineId
-    IF medicine.stock < item.quantity THEN
-      DISPLAY "Insufficient stock for " + medicine.name + ": "
-              + item.quantity + " needed, " + medicine.stock + " in stock"
-      RETURN
+    IF rating is empty THEN
+        DISPLAY "Please select a recovery rating"
+        RETURN
     END IF
-  END FOR
-  lowStock = empty list
-  FOR EACH item IN prescription.items
-    medicine = FIND medicine WHERE medicineId = item.medicineId
-    medicine.stock = medicine.stock - item.quantity
-    SAVE medicine
-    IF medicine.stock <= medicine.minThreshold THEN
-      ADD medicine to lowStock
-      SEND low-stock alert for medicine.name
+
+    threshold = GET flag_rating_threshold FROM system parameters
+
+    flagged = (rating <= threshold) OR (symptoms are serious)
+        OR (medicationTaken = FALSE)
+
+    SAVE follow-up response with isFlagged = flagged
+
+    IF flagged = TRUE THEN
+        CREATE callback request with status = "Pending"
+        SEND callback notification to clinic staff
     END IF
-  END FOR
-  SET prescription.status = "Dispensed"
-  SET prescription.dispensedBy = pharmacistId
-  SET prescription.dispensedAt = currentTime
-  SAVE prescription
-  DISPLAY "Prescription dispensed"
-  FOR EACH medicine IN lowStock
-    DISPLAY "Low-stock alert: " + medicine.name + " has " + medicine.stock
-            + " left (minimum " + medicine.minThreshold + "). Please reorder."
-  END FOR
+
+    DISPLAY "Follow-up submitted. Thank you! Your clinic will review your response."
 END PROCEDURE
 ```
 
-### 5.6 Medical Certificate Generate
+##### 5.9 Appointment Rescheduling
 
-```
-PROCEDURE generate(consultationId, startDate, endDate, doctorId)
-  consultation = FIND consultation WHERE consultationId
-  IF consultation does not exist THEN
-    DISPLAY "Consultation not found"
-    RETURN
-  END IF
-  IF startDate or endDate is empty OR endDate < startDate THEN
-    DISPLAY "Invalid MC dates: the end date cannot be before the start date"
-    RETURN
-  END IF
-  days = (endDate - startDate) + 1
-  REPEAT
-    hash = CREATE SHA-256 verification hash
-           FROM (consultationId, startDate, endDate, currentTime)
-    code = "MC-" + first 6 characters of hash in capitals
-  UNTIL no medical certificate already has this code
-  qrImage = ENCODE code AS QR code
-  SAVE qrImage to file storage
-  SAVE medical certificate with startDate, endDate, hash, code, qrPath and issuedAt
-  DISPLAY MC with patient, period (days), doctor, code and hash
-  DISPLAY the QR code with a download option
+```text
+PROCEDURE reschedule(appointmentId, newSlotId)
+    INPUT: appointmentId, newSlotId
+    OUTPUT: Rescheduling confirmation OR ErrorMessage
+
+    appointment = FIND appointment WHERE appointmentId
+
+    IF appointment does not exist THEN
+        DISPLAY "Appointment not found"
+        RETURN
+    END IF
+
+    IF appointment.queueStatus is not "Booked" THEN
+        DISPLAY "Only a booked appointment can be rescheduled"
+        RETURN
+    END IF
+
+    IF slot(newSlotId) is already booked or disabled THEN
+        DISPLAY "Time slot unavailable. Please choose another time."
+        RETURN
+    END IF
+
+    // In one database transaction
+    oldSlot = appointment.slot
+    SET newSlot.isAvailable = FALSE
+    SET appointment.slotId = newSlotId
+    SET appointment.doctorId = newSlot.doctorId
+    SET appointment.updatedAt = currentTime
+    SAVE appointment
+    SET oldSlot.isAvailable = TRUE
+
+    DISPLAY "Appointment rescheduled to " + new date and time
 END PROCEDURE
 ```
 
-### 5.7 Medical Certificate Verify
+##### 5.10 Appointment Cancellation
 
+```text
+PROCEDURE cancel(appointmentId)
+    INPUT: appointmentId
+    OUTPUT: Cancellation confirmation OR ErrorMessage
+
+    appointment = FIND appointment WHERE appointmentId
+
+    IF appointment does not exist THEN
+        DISPLAY "Appointment not found"
+        RETURN
+    END IF
+
+    IF appointment.queueStatus is not "Booked" THEN
+        DISPLAY "Only a booked appointment can be cancelled"
+        RETURN
+    END IF
+
+    SET appointment.slot.isAvailable = TRUE
+    SET appointment.slotId = NULL
+    SET appointment.queueStatus = "Cancelled"
+    SET appointment.updatedAt = currentTime
+    SAVE appointment
+
+    DISPLAY "Appointment cancelled"
+END PROCEDURE
 ```
-PROCEDURE verify(token)
-  token = TRIM(token)
-  IF token is empty THEN
-    DISPLAY "Please scan or enter the MC code"
-    RETURN
-  END IF
-  mc = FIND medical certificate WHERE verificationCode = token
-  IF mc does not exist THEN
-    DISPLAY "INVALID: no matching clinic record"
-    RETURN
-  END IF
-  student = student linked to mc through its consultation and appointment
-  DISPLAY "VALID"
-  DISPLAY student name, matric number, start date, end date and clinic name
+
+##### 5.11 Callback Request Status Update
+
+```text
+PROCEDURE updateStatus(callbackId, staffId, newStatus)
+    INPUT: callbackId, staffId, newStatus
+    OUTPUT: Callback status confirmation OR ErrorMessage
+
+    callback = FIND callback request WHERE callbackId
+
+    IF callback does not exist THEN
+        DISPLAY "Callback request not found"
+        RETURN
+    END IF
+
+    IF callback.status is "Done" THEN
+        DISPLAY "Callback already completed"
+        RETURN
+    END IF
+
+    SET callback.handledBy = staffId
+    SET callback.status = newStatus
+
+    IF newStatus is "Done" THEN
+        SET callback.completedAt = currentTime
+    END IF
+
+    SAVE callback
+    
+
+    DISPLAY "Callback updated"
 END PROCEDURE
 ```
 
 
-main
+
 ### 9.2 Design Document Structure
 
 The original Software Design Document is stored in the archive folder.
